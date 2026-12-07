@@ -46,7 +46,7 @@ def main(path: Path) -> None:
     report = validate_sales(df)
     df["year"] = df["date"].dt.year
     df["month"] = df["date"].dt.month
-    df["weekday"] = df["date"].dt.dayofweek
+    df["weekday"] = df["date"].dt.day_of_week
 
     # 1. Total daily sales with 28-day rolling mean
     daily = df.groupby("date")["sales"].sum()

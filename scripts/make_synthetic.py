@@ -16,7 +16,7 @@ def main(out: Path, n_stores: int = 10, n_items: int = 50, seed: int = 7) -> Non
     rng = np.random.default_rng(seed)
     dates = pd.date_range("2013-01-01", "2017-12-31", freq="D")
     t = np.arange(len(dates))
-    weekly = np.array([0.8, 0.95, 0.95, 1.0, 1.05, 1.15, 1.2])[dates.dayofweek]
+    weekly = np.array([0.8, 0.95, 0.95, 1.0, 1.05, 1.15, 1.2])[dates.day_of_week]
     yearly = 1 + 0.25 * np.sin(2 * np.pi * (dates.dayofyear - 80) / 365.25)
     trend = 1 + 0.08 * t / 365.25
     frames = []
