@@ -1,0 +1,12 @@
+[project]
+name = "demandiq"
+version = "0.1.0"
+description = "Explainable retail demand forecasting and inventory intelligence"
+requires-python = ">=3.10"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
