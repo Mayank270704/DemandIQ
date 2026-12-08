@@ -17,7 +17,8 @@ import lightgbm as lgb
 import numpy as np
 import pandas as pd
 
-from .features import FEATURE_COLUMNS
+from .baselines import Forecaster
+from .features import FEATURE_COLUMNS, build_features
 
 FEATURES = ["store", "item", *FEATURE_COLUMNS]
 CATEGORICAL = ["store", "item"]
@@ -111,3 +112,19 @@ def predict_lgbm(booster: lgb.Booster, df: pd.DataFrame, target_mode: str) -> np
     if target_mode == "ratio":
         pred = pred * df["mean_28"].to_numpy(dtype=np.float64)
     return pred
+
+
+def make_forecaster(booster: lgb.Booster, target_mode: str) -> Forecaster:
+    """Wrap a trained booster as a backtest.py Forecaster: (history, horizon) -> (horizon, series).
+
+    Features are built at the last date of `history`, so the model sees exactly what the
+    backtest hands it, and can be scored by backtest() alongside the baselines.
+    """
+    _check_mode(target_mode)
+
+    def _fc(history: pd.DataFrame, horizon: int) -> np.ndarray:
+        feats = build_features(history, [history.index[-1]], horizon=horizon, with_target=False)
+        pred = predict_lgbm(booster, feats, target_mode)  # rows: series > h
+        return pred.reshape(history.shape[1], horizon).T
+
+    return _fc

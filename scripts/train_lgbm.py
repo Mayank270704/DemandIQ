@@ -1,9 +1,14 @@
 """Train LightGBM v1 on the origin-based features and compare it with the baselines
 on exactly the same backtest.
 
-Usage: python scripts/train_lgbm.py [path/to/train.csv]
-Writes models/lgbm_<mode>.txt and .json, reports/lgbm_v1.md,
-reports/figures/06_lgbm_by_horizon.png and reports/figures/07_feature_importance.png
+Usage:
+  python scripts/train_lgbm.py [path/to/train.csv]
+      The v1 run: both target modes with the default settings. Writes models/lgbm_<mode>.txt
+      and .json, reports/lgbm_v1.md, reports/figures/06_lgbm_by_horizon.png and
+      reports/figures/07_feature_importance.png
+  python scripts/train_lgbm.py --modes raw --learning-rate 0.1 --max-rounds 6000 --tag lr0.1
+      A variant: any non-default setting needs --tag. Writes models/lgbm_<mode>_<tag>.txt
+      and .json only; the v1 report and figures are not touched.
 
 Only dates up to 2017-09-30 (train + validation) are loaded; the test period is never used.
 
@@ -16,6 +21,7 @@ Steps
 4. Evaluate on the 9 weekly validation origins used by scripts/run_baselines.py,
    pooled over origins and series for days 1-7, 1-14 and 1-30, as in backtest.py.
 """
+import argparse
 import json
 import sys
 import time
@@ -35,7 +41,15 @@ from demandiq.backtest import to_wide  # noqa: E402
 from demandiq.baselines import default_baselines  # noqa: E402
 from demandiq.data import DEFAULT_PATH, load_sales  # noqa: E402
 from demandiq.features import build_features, training_origins  # noqa: E402
-from demandiq.lgbm_model import CATEGORICAL, FEATURES, fit_lgbm, model_params, predict_lgbm  # noqa: E402
+from demandiq.lgbm_model import (  # noqa: E402
+    CATEGORICAL,
+    EARLY_STOPPING_ROUNDS,
+    FEATURES,
+    MAX_BOOST_ROUND,
+    fit_lgbm,
+    model_params,
+    predict_lgbm,
+)
 from demandiq.metrics import bias, score, wape  # noqa: E402
 from demandiq.split import DEFAULT_SPLIT, rolling_origins  # noqa: E402
 from eda import ACCENT, INK, MUTED, save, style  # noqa: E402  (same chart style as the EDA)
@@ -69,7 +83,14 @@ def pooled(actual: np.ndarray, pred: np.ndarray, h: int) -> dict[str, float]:
     return score(actual[:, :h, :].ravel(), pred[:, :h, :].ravel())
 
 
-def main(path: Path) -> None:
+def main(
+    path: Path,
+    modes: tuple[str, ...] = MODES,
+    learning_rate: float | None = None,
+    max_rounds: int = MAX_BOOST_ROUND,
+    tag: str | None = None,
+) -> None:
+    params = {"learning_rate": learning_rate} if learning_rate is not None else None
     # a. Data: never past the end of validation.
     df = load_sales(path)
     df = df[df["date"] <= DEFAULT_SPLIT.valid_end]
@@ -115,14 +136,20 @@ def main(path: Path) -> None:
 
     # c. Fit (early stopping) and refit for each target mode.
     results, preds, boosters = {}, {}, {}
-    for mode in MODES:
-        print(f"\n[{mode}] early-stopping fit ...", flush=True)
+    for mode in modes:
+        print(f"\n[{mode}] early-stopping fit (cap {max_rounds} rounds) ...", flush=True)
         t0 = time.perf_counter()
-        _, best_iteration = fit_lgbm(fit_df, es_df, mode)
+        _, best_iteration = fit_lgbm(fit_df, es_df, mode, params, num_boost_round=max_rounds)
         es_seconds = time.perf_counter() - t0
-        print(f"[{mode}] best_iteration {best_iteration} ({es_seconds:.0f} s); refit on all origins ...", flush=True)
+        # lgb.train returns the model truncated to best_iteration, so count rounds from the stopping
+        # rule instead: training stops EARLY_STOPPING_ROUNDS after the best round, or at the cap.
+        stopped_early = best_iteration + EARLY_STOPPING_ROUNDS <= max_rounds
+        rounds_trained = best_iteration + EARLY_STOPPING_ROUNDS if stopped_early else max_rounds
+        print(f"[{mode}] best_iteration {best_iteration}, trained {rounds_trained} of {max_rounds} rounds, "
+              f"early stopping {'triggered' if stopped_early else 'did NOT trigger (hit the cap)'} "
+              f"({es_seconds:.0f} s); refit on all origins ...", flush=True)
         t0 = time.perf_counter()
-        booster, _ = fit_lgbm(train_all, None, mode, num_boost_round=best_iteration)
+        booster, _ = fit_lgbm(train_all, None, mode, params, num_boost_round=best_iteration)
         refit_seconds = time.perf_counter() - t0
         print(f"[{mode}] refit done ({refit_seconds:.0f} s)", flush=True)
 
@@ -139,15 +166,23 @@ def main(path: Path) -> None:
 
         # e. Save the model (ignored by git) and a small JSON card (committed).
         MODELS.mkdir(exist_ok=True)
-        booster.save_model(MODELS / f"lgbm_{mode}.txt")
+        stem = f"lgbm_{mode}" + (f"_{tag}" if tag else "")
+        booster.save_model(MODELS / f"{stem}.txt")
         card = {
             "model": "LightGBM",
+            "variant": stem,
             "lightgbm_version": lgb.__version__,
             "target_mode": mode,
-            "params": model_params(mode),
+            "params": model_params(mode, params),
             "best_iteration": best_iteration,
             "refit_num_boost_round": best_iteration,
-            "early_stopping": {"rounds": 100, "metric": "l1", "max_rounds": 3000},
+            "early_stopping": {
+                "rounds": EARLY_STOPPING_ROUNDS,
+                "metric": "l1",
+                "max_rounds": max_rounds,
+                "rounds_trained": rounds_trained,
+                "triggered": stopped_early,
+            },
             "features": FEATURES,
             "categorical_features": CATEGORICAL,
             "training_origins": {
@@ -161,7 +196,11 @@ def main(path: Path) -> None:
             "train_seconds": {"early_stop_fit": round(es_seconds, 1), "refit": round(refit_seconds, 1)},
             "metrics": metrics,
         }
-        (MODELS / f"lgbm_{mode}.json").write_text(json.dumps(card, indent=2) + "\n", encoding="utf-8", newline="\n")
+        (MODELS / f"{stem}.json").write_text(json.dumps(card, indent=2) + "\n", encoding="utf-8", newline="\n")
+
+    if tag:
+        print(f"\nTagged run '{tag}': model and card saved; the v1 report and figures are not touched.")
+        return
 
     # f. Report.
     best_mode = min(MODES, key=lambda m: results[m]["metrics"][f"days_1_{HORIZON}"]["WAPE"])
@@ -321,4 +360,14 @@ def main(path: Path) -> None:
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_PATH)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("path", nargs="?", type=Path, default=DEFAULT_PATH)
+    parser.add_argument("--modes", nargs="+", choices=MODES, default=list(MODES))
+    parser.add_argument("--learning-rate", type=float, default=None, help="default: lgbm_model.DEFAULT_PARAMS")
+    parser.add_argument("--max-rounds", type=int, default=MAX_BOOST_ROUND, help="early-stopping cap on boosting rounds")
+    parser.add_argument("--tag", default=None, help="name for a non-default run; required with any non-default setting")
+    args = parser.parse_args()
+    non_default = tuple(args.modes) != MODES or args.learning_rate is not None or args.max_rounds != MAX_BOOST_ROUND
+    if non_default and not args.tag:
+        parser.error("non-default settings need --tag, so they do not overwrite the v1 models and report")
+    main(args.path, tuple(args.modes), args.learning_rate, args.max_rounds, args.tag)

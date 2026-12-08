@@ -1,0 +1,83 @@
+{
+  "chosen": "lgbm_raw",
+  "model_card": "models/lgbm_raw.json",
+  "target_mode": "raw",
+  "params": {
+    "learning_rate": 0.05,
+    "num_leaves": 63,
+    "min_data_in_leaf": 200,
+    "feature_fraction": 0.8,
+    "bagging_fraction": 0.8,
+    "bagging_freq": 1,
+    "lambda_l2": 1.0,
+    "seed": 42,
+    "deterministic": true,
+    "force_row_wise": true,
+    "verbose": -1,
+    "objective": "poisson",
+    "metric": "l1"
+  },
+  "num_boost_round": 2980,
+  "selection_rule": "lowest validation WAPE over days 1-30 (9 weekly origins, 2017-06-30 .. 2017-08-25)",
+  "reason": "lgbm_raw has the lowest validation WAPE over days 1-30 (9.49%); runner-up lgbm_raw_lr0.1 at 9.51% (0.02 points behind). Note: early stopping did not trigger for this variant (it hit its round cap).",
+  "validation_metrics": {
+    "days_1_7": {
+      "WAPE": 0.09396180537314472,
+      "MAE": 6.652868684725682,
+      "RMSE": 8.619146063814247,
+      "sMAPE": 10.740167713826263,
+      "Bias": -0.004169869809903001
+    },
+    "days_1_14": {
+      "WAPE": 0.09436769346316541,
+      "MAE": 6.610771486072948,
+      "RMSE": 8.570710237541379,
+      "sMAPE": 10.793861540855083,
+      "Bias": -0.0034815304209213746
+    },
+    "days_1_30": {
+      "WAPE": 0.09489508915751288,
+      "MAE": 6.553766956622179,
+      "RMSE": 8.5091560806828,
+      "sMAPE": 10.849755307334197,
+      "Bias": -0.00417790058206589
+    }
+  },
+  "candidates": [
+    {
+      "variant": "lgbm_raw",
+      "target_mode": "raw",
+      "learning_rate": 0.05,
+      "best_iteration": 2980,
+      "max_rounds": 3000,
+      "early_stopping_triggered": false,
+      "WAPE_days_1_7": 0.09396180537314472,
+      "WAPE_days_1_14": 0.09436769346316541,
+      "WAPE_days_1_30": 0.09489508915751288
+    },
+    {
+      "variant": "lgbm_raw_lr0.1",
+      "target_mode": "raw",
+      "learning_rate": 0.1,
+      "best_iteration": 1312,
+      "max_rounds": 6000,
+      "early_stopping_triggered": true,
+      "WAPE_days_1_7": 0.09405810001412122,
+      "WAPE_days_1_14": 0.09449654934636453,
+      "WAPE_days_1_30": 0.09505161113123371
+    },
+    {
+      "variant": "lgbm_ratio",
+      "target_mode": "ratio",
+      "learning_rate": 0.05,
+      "best_iteration": 1294,
+      "max_rounds": 3000,
+      "early_stopping_triggered": true,
+      "WAPE_days_1_7": 0.09456777909223633,
+      "WAPE_days_1_14": 0.09495264925424775,
+      "WAPE_days_1_30": 0.09544181273981496
+    }
+  ],
+  "decided_on": "2026-12-08",
+  "decided_before_test_evaluation": true
+}
