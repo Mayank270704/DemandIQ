@@ -1,0 +1,100 @@
+{
+  "model": "LightGBM",
+  "lightgbm_version": "4.7.0",
+  "target_mode": "ratio",
+  "params": {
+    "learning_rate": 0.05,
+    "num_leaves": 63,
+    "min_data_in_leaf": 200,
+    "feature_fraction": 0.8,
+    "bagging_fraction": 0.8,
+    "bagging_freq": 1,
+    "lambda_l2": 1.0,
+    "seed": 42,
+    "deterministic": true,
+    "force_row_wise": true,
+    "verbose": -1,
+    "objective": "regression",
+    "metric": "l1"
+  },
+  "best_iteration": 1294,
+  "refit_num_boost_round": 1294,
+  "early_stopping": {
+    "rounds": 100,
+    "metric": "l1",
+    "max_rounds": 3000
+  },
+  "features": [
+    "store",
+    "item",
+    "h",
+    "day_of_week",
+    "month",
+    "day_of_year",
+    "is_weekend",
+    "mean_7",
+    "mean_28",
+    "mean_91",
+    "weekday_mean_4w",
+    "ly_sales",
+    "ly_mean_7",
+    "yoy_growth",
+    "ly_seasonal_ratio",
+    "level_x_shape"
+  ],
+  "categorical_features": [
+    "store",
+    "item"
+  ],
+  "training_origins": {
+    "all (refit)": {
+      "first": "2014-04-01",
+      "last": "2017-05-30",
+      "n_origins": 166
+    },
+    "fit (early-stopping run)": {
+      "first": "2014-04-01",
+      "last": "2017-01-31",
+      "n_origins": 149
+    },
+    "early_stopping": {
+      "first": "2017-03-07",
+      "last": "2017-05-30",
+      "n_origins": 13
+    },
+    "dropped_to_avoid_overlap": 4,
+    "last_target_date": "2017-06-29"
+  },
+  "evaluation_origins": {
+    "first": "2017-06-30",
+    "last": "2017-08-25",
+    "n_origins": 9
+  },
+  "train_seconds": {
+    "early_stop_fit": 56.2,
+    "refit": 71.8
+  },
+  "metrics": {
+    "days_1_7": {
+      "WAPE": 0.09456777909223633,
+      "MAE": 6.695774028694984,
+      "RMSE": 8.633637396768181,
+      "sMAPE": 10.832994796066222,
+      "Bias": 0.005550044590347493
+    },
+    "days_1_14": {
+      "WAPE": 0.09495264925424775,
+      "MAE": 6.651749589090903,
+      "RMSE": 8.580569191707044,
+      "sMAPE": 10.884322673689653,
+      "Bias": 0.007569115624525645
+    },
+    "days_1_30": {
+      "WAPE": 0.09544181273981496,
+      "MAE": 6.591525485329076,
+      "RMSE": 8.512401633923426,
+      "sMAPE": 10.932553362185764,
+      "Bias": 0.0077496517607981135
+    }
+  }
+}
