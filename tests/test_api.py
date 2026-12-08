@@ -63,6 +63,7 @@ def test_forecast_happy_path(client):
     assert [p["date"] for p in points] == [d.strftime("%Y-%m-%d") for d in expected]
     assert all(p["forecast"] >= 0 for p in points)
     assert sum(p["forecast"] for p in points) > 0
+    assert all(round(p["forecast"], 2) == p["forecast"] for p in points)  # at most 2 decimals
 
 
 def test_forecast_short_horizon(client):

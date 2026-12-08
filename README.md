@@ -1,5 +1,7 @@
 # DemandIQ: retail demand forecasting
 
+[![CI](https://github.com/Mayank270704/DemandIQ/actions/workflows/ci.yml/badge.svg)](https://github.com/Mayank270704/DemandIQ/actions/workflows/ci.yml)
+
 DemandIQ forecasts daily unit sales 30 days ahead for every store-item pair in a retail chain (10 stores x 50 items = 500 series). One global LightGBM model, built on leakage-safe features and tested with a rolling-origin backtest, is compared with six simple baselines, then served through a FastAPI endpoint and a Streamlit dashboard.
 
 **Headline result.** On the untouched test period (2017-10-01 .. 2017-12-31), evaluated once, the final LightGBM has a **WAPE of 10.47%** over days 1-30, against **16.36%** for the baseline chosen on validation (Weekday mean, last 4 weeks): **5.89 WAPE points better, 36.0% relative**. The best baseline on test was a different one, Same day last year, at 15.02%; LightGBM beats that too.
@@ -176,6 +178,7 @@ Download `train.csv` from the Kaggle [Store Item Demand Forecasting Challenge](h
 .venv\Scripts\python scripts/train_lgbm.py --modes raw --learning-rate 0.1 --max-rounds 6000 --tag lr0.1
 .venv\Scripts\python scripts/choose_final.py
 .venv\Scripts\python scripts/evaluate_test.py
+.venv\Scripts\python scripts/train_serving_model.py
 ```
 
 | Script | What it does |
@@ -186,8 +189,9 @@ Download `train.csv` from the Kaggle [Store Item Demand Forecasting Challenge](h
 | `train_lgbm.py ... --tag lr0.1` | The learning-rate 0.1 variant: `models/lgbm_raw_lr0.1.txt` and `.json` only |
 | `choose_final.py` | Applies the selection rule to the validation results: `models/final_choice.json` |
 | `evaluate_test.py` | The one-time test evaluation: `reports/test_results.md`, figure 08. Already run; the results are in `reports/test_results.md`. Re-running it overwrites that report. |
+| `train_serving_model.py` | Refits the final configuration (same parameters, same 2980 rounds) on all the data for serving: `models/lgbm_serve.txt` and its card `models/lgbm_serve.json` |
 
-The trained model files (`models/*.txt`) are gitignored; only the `.json` model cards are committed. **Run `scripts/train_lgbm.py` before using the API or dashboard**, which load `models/lgbm_raw.txt`.
+The trained model files (`models/*.txt`) are gitignored; only the `.json` model cards are committed. **Run the pipeline through `scripts/train_serving_model.py` before using the API or dashboard.** They serve `models/lgbm_serve.txt`, and fall back to the validation model `models/lgbm_raw.txt` if it is missing; `GET /health` shows which one is in use.
 
 ### 5. API
 
@@ -197,7 +201,7 @@ The trained model files (`models/*.txt`) are gitignored; only the `.json` model 
 
 | Endpoint | Returns |
 |---|---|
-| `GET /health` | Service status |
+| `GET /health` | Service status, which model is served (`lgbm_serve`, or the `lgbm_raw` fallback) and the last date it was trained on |
 | `GET /forecast?store=1&item=1&horizon=30` | Daily forecast for one store-item series, starting the day after the last date in the data. `store` 1-10, `item` 1-50, `horizon` 1-30; invalid values return HTTP 422, a store-item not in the data returns 404, and a missing model file returns 503. |
 | `GET /metrics` | The test results as JSON |
 
@@ -211,10 +215,34 @@ Interactive documentation is at `/docs` on the running server.
 
 Pick a store and item to see the last 90 days of actual sales and the 30-day forecast. You can also forecast from an earlier origin and compare the forecast with what actually happened. The dashboard also shows test WAPE by model and the report figures.
 
+### 7. Run with Docker
+
+The `Dockerfile` packages the API (not the dashboard) on `python:3.13-slim`, running as a non-root user on port 8000. From the repo root:
+
+```
+docker build -t demandiq-api .
+```
+
+The sales data is kept out of the image (`.dockerignore` excludes `data/raw/`), so mount it read-only when you start the container:
+
+```
+# PowerShell
+docker run --rm -p 8000:8000 -v "${PWD}/data/raw:/app/data/raw:ro" demandiq-api
+
+# bash
+docker run --rm -p 8000:8000 -v "$(pwd)/data/raw:/app/data/raw:ro" demandiq-api
+```
+
+Then open `http://localhost:8000/health` and `http://localhost:8000/docs`.
+
+The trained model files (`models/*.txt`) are gitignored, so the image only contains them if you trained them locally before building (`scripts/train_lgbm.py`, `scripts/choose_final.py`, `scripts/train_serving_model.py`; see step 4). Otherwise mount `models/` too, by adding `-v "${PWD}/models:/app/models:ro"` (or `$(pwd)` in bash). Without the data or the model the container still starts and `/health` responds (its `data_file_exists` / `model_file_exists` fields show what is missing), but `/forecast` returns HTTP 503 with a message saying which file is missing and how to get it. `/metrics` works either way, since `reports/test_results.md` is in the image.
+
 ## Project structure
 
 ```
 DemandIQ/
+├── .github/workflows/
+│   └── ci.yml               GitHub Actions: install requirements and run pytest on push to main and PRs
 ├── api/
 │   └── main.py              FastAPI app: /health, /forecast, /metrics
 ├── app/
@@ -224,7 +252,7 @@ DemandIQ/
 ├── models/
 │   ├── final_choice.json    Chosen variant, selection rule and validation scores, fixed before the test run
 │   ├── lgbm_*.json          Model cards: parameters, features, training origins, validation metrics
-│   └── lgbm_*.txt           Trained LightGBM models (gitignored, created by train_lgbm.py)
+│   └── lgbm_*.txt           Trained LightGBM models (gitignored; lgbm_serve.txt is the one served)
 ├── reports/
 │   ├── eda_summary.md       Data checks and key patterns
 │   ├── baselines.md         Baseline backtest on validation
@@ -237,6 +265,7 @@ DemandIQ/
 │   ├── train_lgbm.py        Train and validate LightGBM variants
 │   ├── choose_final.py      Pick the final variant on validation only
 │   ├── evaluate_test.py     One-time test evaluation
+│   ├── train_serving_model.py  Refit the final configuration on all data, for serving
 │   └── make_synthetic.py    Synthetic data with the same schema, for pipeline dry runs only
 ├── src/demandiq/
 │   ├── data.py              Load and validate train.csv
@@ -253,6 +282,8 @@ DemandIQ/
 │   ├── test_features.py     Includes the no-leakage test
 │   ├── test_lgbm_model.py
 │   └── test_api.py
+├── .dockerignore            Keeps .venv, data/raw, mlruns and caches out of the image
+├── Dockerfile               API container image (python:3.13-slim, non-root, port 8000)
 ├── pyproject.toml
 └── requirements.txt
 ```
@@ -265,12 +296,11 @@ DemandIQ/
 - **Point forecasts only.** The model gives one number per day, with no prediction intervals. Inventory decisions need to know the uncertainty, not just the expected value.
 - **Limited evaluation windows.** The test covers one window (9 weekly origins in Q4 2017), and model selection used 9 validation origins. Results on other seasons may differ.
 - **A close call between variants.** The final variant (raw target, Poisson, learning rate 0.05) was picked by the pre-set rule over the learning-rate 0.1 variant by a margin within noise: 9.49% vs 9.51% validation WAPE over days 1-30. It also hit its 3000-round cap (best iteration 2980), so early stopping did not trigger.
-- **The served model is not the latest possible.** The API and dashboard use `models/lgbm_raw.txt` from `train_lgbm.py`, trained on targets up to 2017-06-29. `scripts/evaluate_test.py` refit the model on data up to 2017-09-30 for the test but does not save it, and nothing has been refit on all data through 2017-12-31 yet. So forecasts made from 2017-12-31 use up-to-date sales as features, but a model that has not learned from the second half of 2017.
+- **The served model has no held-out score of its own.** The API and dashboard serve `models/lgbm_serve.txt`: the final configuration (raw target, Poisson, learning rate 0.05, 2980 rounds) refit on 192 weekly origins from 2014-04-01 to 2017-11-28, so its training targets run up to 2017-12-28 (the last days of 2017 still feed in as features). Because it is trained on all the data, nothing is left to test it on. Its expected accuracy is the test result above for the same configuration, refit on data up to 2017-09-30. The number of rounds was fixed on the smaller validation-era training set and not re-tuned for the larger one.
 
 **Next steps**
 
 - Prediction intervals: quantile LightGBM models or conformal intervals.
-- Refit on all data through 2017-12-31 for serving.
 - Hierarchical reconciliation, so store-level and total forecasts add up consistently with the item-level ones.
 - Turn forecasts into inventory decisions (reorder points and safety stock), the project's "inventory intelligence" goal.
 - Monitoring of forecast accuracy in production, with scheduled retraining.

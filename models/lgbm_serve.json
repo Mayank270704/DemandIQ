@@ -1,0 +1,60 @@
+{
+  "model": "LightGBM",
+  "variant": "lgbm_serve",
+  "purpose": "serving: the final configuration refit on all data; not evaluated on held-out data",
+  "based_on": "lgbm_raw",
+  "based_on_card": "models/lgbm_raw.json",
+  "lightgbm_version": "4.7.0",
+  "target_mode": "raw",
+  "params": {
+    "learning_rate": 0.05,
+    "num_leaves": 63,
+    "min_data_in_leaf": 200,
+    "feature_fraction": 0.8,
+    "bagging_fraction": 0.8,
+    "bagging_freq": 1,
+    "lambda_l2": 1.0,
+    "seed": 42,
+    "deterministic": true,
+    "force_row_wise": true,
+    "verbose": -1,
+    "objective": "poisson",
+    "metric": "l1"
+  },
+  "num_boost_round": 2980,
+  "features": [
+    "store",
+    "item",
+    "h",
+    "day_of_week",
+    "month",
+    "day_of_year",
+    "is_weekend",
+    "mean_7",
+    "mean_28",
+    "mean_91",
+    "weekday_mean_4w",
+    "ly_sales",
+    "ly_mean_7",
+    "yoy_growth",
+    "ly_seasonal_ratio",
+    "level_x_shape"
+  ],
+  "categorical_features": [
+    "store",
+    "item"
+  ],
+  "training_origins": {
+    "first": "2014-04-01",
+    "last": "2017-11-28",
+    "n_origins": 192,
+    "step_days": 7,
+    "horizon": 30
+  },
+  "training_rows": 2880000,
+  "last_target_date": "2017-12-28",
+  "data_end": "2017-12-31",
+  "trained_on": "2026-12-08",
+  "train_seconds": 209.4,
+  "expected_accuracy": "see reports/test_results.md (same configuration, refit on data to 2017-09-30)"
+}

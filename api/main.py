@@ -3,8 +3,8 @@
 Run from the repo root:  uvicorn api.main:app --reload
 
 Endpoints
-  GET /health                          liveness, and whether the model file exists (no model load)
-  GET /forecast?store=&item=&horizon=  LightGBM forecast for one store-item series from the last data date
+  GET /health                          liveness, which model is served and whether its file exists (no model load)
+  GET /forecast?store=&item=&horizon=  LightGBM forecast for one store-item series from the last data date (units, 2 decimals)
   GET /metrics                         the one-time test results from reports/test_results.md, as JSON
 
 The data and the model are loaded lazily by demandiq.forecast on the first /forecast call.
@@ -39,7 +39,9 @@ app = FastAPI(
 
 class Health(BaseModel):
     status: str
-    model: str
+    model: str                    # the served model, e.g. "lgbm_serve"
+    model_is_fallback: bool       # True if lgbm_serve is missing and the validation model is served
+    model_trained_through: str | None  # last training target date from the model card
     target_mode: str
     model_file_exists: bool
     data_file_exists: bool
@@ -65,6 +67,8 @@ def health() -> Health:
     return Health(
         status="ok",
         model=info["name"],
+        model_is_fallback=info["is_fallback"],
+        model_trained_through=info["trained_through"],
         target_mode=info["target_mode"],
         model_file_exists=info["exists"],
         data_file_exists=fc.data_path().exists(),
@@ -92,7 +96,8 @@ def get_forecast(
         origin=origin.strftime("%Y-%m-%d"),
         horizon=horizon,
         model=fc.model_info()["name"],
-        forecast=points,
+        # rounded here, not in fc.forecast(), which stays at full precision
+        forecast=[ForecastPoint(date=p["date"], forecast=round(p["forecast"], 2)) for p in points],
     )
 
 

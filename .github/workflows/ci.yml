@@ -1,0 +1,42 @@
+name: CI
+
+# Run on every push to main and on every pull request (any target branch).
+# Feature-branch pushes are covered by their PR, so they are not run twice.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Least privilege: the job only needs to read the repository.
+permissions:
+  contents: read
+
+# A newer push to the same branch/PR cancels the run it supersedes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      MPLBACKEND: Agg  # headless matplotlib
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # data/raw/train.csv and models/*.txt are gitignored, so they are absent here:
+      # tests use synthetic data, and tests/test_api.py skips itself (-rs shows why).
+      - name: Run tests
+        run: python -m pytest -q -rs

@@ -1,0 +1,37 @@
+# Keep the build context small and free of local state.
+# models/ and reports/ are NOT excluded: the API serves the trained model and reads
+# reports/test_results.md for /metrics.
+
+# Local environments and caches
+.venv/
+venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.ipynb_checkpoints/
+**/.ipynb_checkpoints/
+.mypy_cache/
+.ruff_cache/
+
+# Data (mount data/raw at run time instead) and experiment tracking
+data/raw/
+data/processed/
+mlruns/
+
+# VCS, CI, tooling, IDEs
+.git/
+.gitignore
+.gitattributes
+.github/
+.claude/
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Docker files themselves
+Dockerfile
+.dockerignore

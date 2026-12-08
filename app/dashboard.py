@@ -18,12 +18,12 @@ import streamlit as st
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from demandiq.forecast import actuals, data_end, forecast, series  # noqa: E402
+from demandiq.features import MIN_HISTORY  # noqa: E402
+from demandiq.forecast import actuals, data_end, first_date, forecast, series  # noqa: E402
 
 INK, ACCENT, MUTED = "#1f2a37", "#2f6fdf", "#9aa4b2"
 REPORT = ROOT / "reports" / "test_results.md"
 FIGURES = ROOT / "reports" / "figures"
-MIN_HISTORY_DAYS = 455  # the model needs this much history up to and including the origin
 HISTORY_DAYS = 90  # actuals shown before the origin
 MAX_HORIZON = 30
 
@@ -83,17 +83,8 @@ def get_actuals(store: int, item: int, end: str, days: int) -> pd.DataFrame:
 
 @st.cache_data(show_spinner=False)
 def first_valid_origin(store: int, item: int) -> pd.Timestamp:
-    """Earliest origin with MIN_HISTORY_DAYS of history, from the series' first date.
-
-    Falls back to the minimum history before data_end() if the full history cannot be read.
-    """
-    end = get_data_end()
-    try:
-        rows = actuals(store, item, end=end, days=20 * 366)
-        start = pd.Timestamp(rows[0]["date"])
-    except (ValueError, IndexError, KeyError):
-        start = end - pd.Timedelta(days=MIN_HISTORY_DAYS - 1)
-    return start + pd.Timedelta(days=MIN_HISTORY_DAYS - 1)
+    """Earliest origin with MIN_HISTORY days of history up to and including it."""
+    return pd.Timestamp(first_date(store, item)) + pd.Timedelta(days=MIN_HISTORY - 1)
 
 
 # ---------------------------------------------------------------------------
@@ -229,7 +220,7 @@ lines = alt.Chart(chart_data).mark_line(strokeWidth=2).encode(
     x=alt.X("date:T", title=None),
     y=alt.Y("units:Q", title="Units sold"),
     color=colour,
-    tooltip=[alt.Tooltip("date:T"), "series:N", alt.Tooltip("units:Q", format=",.1f")],
+    tooltip=[alt.Tooltip("date:T"), "series:N", alt.Tooltip("units:Q", format=",.2f")],
 )
 points = alt.Chart(chart_data[chart_data["series"] == "Forecast"]).mark_point(
     filled=True, size=30, color=ACCENT).encode(x="date:T", y="units:Q")
@@ -249,9 +240,9 @@ with st.expander("Forecast values", expanded=False):
     if show["actual"].isna().all():
         show = show.drop(columns="actual")
     st.dataframe(show, hide_index=True, width="stretch",
-                 column_config={"forecast": st.column_config.NumberColumn(format="%.1f"),
+                 column_config={"forecast": st.column_config.NumberColumn(format="%.2f"),
                                 "actual": st.column_config.NumberColumn(format="%.0f")})
-    st.download_button("Download CSV", show.to_csv(index=False).encode("utf-8"),
+    st.download_button("Download CSV", show.round({"forecast": 2}).to_csv(index=False).encode("utf-8"),
                        file_name=f"forecast_store{store}_item{item}_{origin.date()}_h{horizon}.csv",
                        mime="text/csv")
 

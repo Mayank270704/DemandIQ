@@ -6,9 +6,11 @@ another file (the tests use synthetic data) and clears the caches.
 
 Model
 -----
-By default the model is ``models/<chosen>.txt``, with the target mode recorded in
-``models/final_choice.json`` (written by scripts/choose_final.py). For another model file,
-the target mode is read from its model card (``<same stem>.json``) when one exists.
+By default the served model is ``models/lgbm_serve.txt``: the final configuration refit on
+all the data by scripts/train_serving_model.py. If that file is missing, it falls back to
+``models/<chosen>.txt`` from ``models/final_choice.json`` (written by scripts/choose_final.py).
+The target mode is read from the model's card (``<same stem>.json``) when one exists,
+otherwise from final_choice.json.
 
 Leakage rule
 ------------
@@ -35,7 +37,8 @@ from .lgbm_model import TARGET_MODES, predict_lgbm
 ROOT = Path(__file__).resolve().parents[2]
 MODELS_DIR = ROOT / "models"
 FINAL_CHOICE = MODELS_DIR / "final_choice.json"
-FALLBACK_MODEL = "lgbm_raw"
+SERVE_MODEL = "lgbm_serve"   # written by scripts/train_serving_model.py
+FALLBACK_MODEL = "lgbm_raw"  # used if final_choice.json has no "chosen"
 FALLBACK_MODE = "raw"
 MAX_FORECAST_HORIZON = 30  # the model was trained on h = 1..30
 
@@ -73,23 +76,35 @@ def final_choice() -> dict:
 
 
 def model_info() -> dict:
-    """Name, path, target mode and whether the file exists. Cheap: does not load the model."""
+    """Which model is served, and how. Cheap: reads small JSON files, does not load the model.
+
+    Keys: name, path, target_mode, exists, is_fallback (True when lgbm_serve is missing and the
+    chosen validation model is used instead), trained_through (last training target date, if
+    the model card records it).
+    """
     choice = final_choice()
     if _model_path is None:
-        name = choice.get("chosen", FALLBACK_MODEL)
-        path = MODELS_DIR / f"{name}.txt"
-        mode = choice.get("target_mode", FALLBACK_MODE)
+        serve = MODELS_DIR / f"{SERVE_MODEL}.txt"
+        chosen = MODELS_DIR / f"{choice.get('chosen', FALLBACK_MODEL)}.txt"
+        path = serve if serve.exists() else chosen
+        is_fallback = path != serve
     else:
-        path = _model_path
-        name = path.stem
-        card = path.with_suffix(".json")
-        if card.exists():
-            mode = json.loads(card.read_text(encoding="utf-8")).get("target_mode", FALLBACK_MODE)
-        else:
-            mode = choice.get("target_mode", FALLBACK_MODE)
+        path, is_fallback = _model_path, False
+    card_path = path.with_suffix(".json")
+    card = json.loads(card_path.read_text(encoding="utf-8")) if card_path.exists() else {}
+    mode = card.get("target_mode", choice.get("target_mode", FALLBACK_MODE))
     if mode not in TARGET_MODES:
         raise ValueError(f"Unknown target mode {mode!r} for model {path}")
-    return {"name": name, "path": str(path), "target_mode": mode, "exists": path.exists()}
+    # serving card: top-level; train_lgbm.py cards: under training_origins
+    trained_through = card.get("last_target_date") or card.get("training_origins", {}).get("last_target_date")
+    return {
+        "name": path.stem,
+        "path": str(path),
+        "target_mode": mode,
+        "exists": path.exists(),
+        "is_fallback": is_fallback,
+        "trained_through": trained_through,
+    }
 
 
 def data_path() -> Path:
@@ -120,7 +135,8 @@ def _get_booster() -> tuple[lgb.Booster, str]:
             if not info["exists"]:
                 raise FileNotFoundError(
                     f"Model file not found at {info['path']}. Train it with "
-                    "'python scripts/train_lgbm.py' (then 'python scripts/choose_final.py')."
+                    "'python scripts/train_lgbm.py', 'python scripts/choose_final.py' and "
+                    "'python scripts/train_serving_model.py'."
                 )
             _booster = lgb.Booster(model_file=info["path"])
         return _booster, info["target_mode"]
@@ -157,6 +173,18 @@ def data_end() -> pd.Timestamp:
 def series() -> list[tuple[int, int]]:
     """Available (store, item) pairs, sorted."""
     return sorted((int(s), int(i)) for s, i in _get_wide().columns)
+
+
+def first_date(store: int, item: int) -> pd.Timestamp:
+    """First date in the data for one series.
+
+    to_wide puts all series on one shared daily index (gaps filled with 0), so this is also
+    where forecast()'s history count starts: the earliest valid origin is
+    first_date + (MIN_HISTORY - 1) days.
+    """
+    wide = _get_wide()
+    _check_series(wide, store, item)
+    return wide.index[0]
 
 
 def actuals(store: int, item: int, end: DateLike | None = None, days: int = 90) -> list[dict]:
