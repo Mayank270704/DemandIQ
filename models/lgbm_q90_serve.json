@@ -1,0 +1,117 @@
+{
+  "model": "LightGBM quantile regression",
+  "lightgbm_version": "4.7.0",
+  "target": "sales in units",
+  "features": [
+    "store",
+    "item",
+    "h",
+    "day_of_week",
+    "month",
+    "day_of_year",
+    "is_weekend",
+    "mean_7",
+    "mean_28",
+    "mean_91",
+    "weekday_mean_4w",
+    "ly_sales",
+    "ly_mean_7",
+    "yoy_growth",
+    "ly_seasonal_ratio",
+    "level_x_shape"
+  ],
+  "categorical_features": [
+    "store",
+    "item"
+  ],
+  "variant": "lgbm_q90_serve",
+  "purpose": "serving: refit on all data; not evaluated on held-out data",
+  "alpha": 0.9,
+  "params": {
+    "learning_rate": 0.1,
+    "num_leaves": 63,
+    "min_data_in_leaf": 200,
+    "feature_fraction": 0.8,
+    "bagging_fraction": 0.8,
+    "bagging_freq": 1,
+    "lambda_l2": 1.0,
+    "seed": 42,
+    "deterministic": true,
+    "force_row_wise": true,
+    "verbose": -1,
+    "objective": "quantile",
+    "alpha": 0.9,
+    "metric": "quantile"
+  },
+  "num_boost_round": 491,
+  "best_iteration": 491,
+  "early_stopping": {
+    "rounds": 100,
+    "metric": "quantile",
+    "max_rounds": 6000,
+    "best_iteration": 491,
+    "rounds_trained": 591,
+    "triggered": true,
+    "fit_origins": {
+      "first": "2014-04-01",
+      "last": "2017-01-31",
+      "n_origins": 149,
+      "last_target_date": "2017-03-02"
+    },
+    "early_stopping_origins": {
+      "first": "2017-03-07",
+      "last": "2017-05-30",
+      "n_origins": 13,
+      "last_target_date": "2017-06-29"
+    },
+    "dropped_to_avoid_overlap": 4,
+    "seconds": 67.5
+  },
+  "training_origins": {
+    "first": "2014-04-01",
+    "last": "2017-11-28",
+    "n_origins": 192,
+    "last_target_date": "2017-12-28",
+    "step_days": 7,
+    "horizon": 30
+  },
+  "training_rows": 2880000,
+  "data_end": "2017-12-31",
+  "trained_on": "2026-12-10",
+  "train_seconds": 95.2,
+  "expected_accuracy": "the test-era model's test metrics (reports/intervals.md)",
+  "metrics": {
+    "test_same_configuration": {
+      "pinball": 1.3735763021920122,
+      "pinball_rel": 0.02417474293078012,
+      "share_above": 0.10857037037037037,
+      "interval": {
+        "coverage_80": 0.7785555555555556,
+        "below_p10": 0.11287407407407407,
+        "above_p90": 0.10857037037037037,
+        "mean_width": 18.531121531973348,
+        "mean_width_rel": 0.3261450408976815,
+        "pinball_q10": 1.2857877967425402,
+        "pinball_q90": 1.3735763021920122,
+        "pinball_q10_rel": 0.022629678016561974,
+        "pinball_q90_rel": 0.02417474293078012,
+        "p50_WAPE": 0.1046962491924784,
+        "mean_actual": 56.818651851851854,
+        "n_rows": 135000,
+        "crossing_q10_gt_q90": 0.0,
+        "crossing_p50_outside": 7.4074074074074075e-06,
+        "crossing_any": 7.4074074074074075e-06
+      }
+    }
+  },
+  "evaluation_origins": {
+    "validation": {
+      "first": "2017-06-30",
+      "n": 9
+    },
+    "test": {
+      "first": "2017-09-30",
+      "n": 9
+    }
+  }
+}
